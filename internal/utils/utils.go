@@ -137,6 +137,12 @@ func GrepStringFromCache(baseString, searchString string) bool {
 }
 
 func AddToBaseUrl(addString string) string {
+	if strings.HasPrefix(addString, "http://") || strings.HasPrefix(addString, "https://") {
+		return addString
+	}
+	if !strings.HasPrefix(addString, "/") {
+		addString = "/" + addString
+	}
 	return fmt.Sprintf("https://www.examtopics.com%s", addString)
 }
 
@@ -259,4 +265,24 @@ func TimeSince(startTime time.Time) string {
 		return fmt.Sprintf("%dm%ds", minutes, seconds)
 	}
 	return fmt.Sprintf("%ds", seconds)
+}
+
+func ExtractExamCodeFromLink(link string) string {
+	// e.g. https://www.examtopics.com/discussions/microsoft/view/415684-exam-ai-901-topic-1-question-4-discussion/
+	// or https://www.examtopics.com/discussions/microsoft/view/12345-exam-az-900-question-1/
+	re := regexp.MustCompile(`-exam-(.+?)-(?:topic|question)-`)
+	matches := re.FindStringSubmatch(link)
+	if len(matches) > 1 {
+		return matches[1]
+	}
+	return "unknown-exam"
+}
+
+func GroupQuestionsByExam(data []models.QuestionData) map[string][]models.QuestionData {
+	grouped := make(map[string][]models.QuestionData)
+	for _, q := range data {
+		code := ExtractExamCodeFromLink(q.QuestionLink)
+		grouped[code] = append(grouped[code], q)
+	}
+	return grouped
 }

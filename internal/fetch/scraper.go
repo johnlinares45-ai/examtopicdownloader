@@ -26,7 +26,17 @@ func getDataFromLink(link string) *models.QuestionData {
 
 	var allQuestions []string
 	doc.Find("li.multi-choice-item").Each(func(i int, s *goquery.Selection) {
-		allQuestions = append(allQuestions, utils.CleanText(s.Text()))
+		choiceText := utils.CleanText(s.Text())
+		var choiceImages []string
+		s.Find("img").Each(func(j int, imgNode *goquery.Selection) {
+			if src, exists := imgNode.Attr("src"); exists {
+				choiceImages = append(choiceImages, fmt.Sprintf("![image](%s)", utils.AddToBaseUrl(src)))
+			}
+		})
+		if len(choiceImages) > 0 {
+			choiceText += "\n\n" + strings.Join(choiceImages, "\n")
+		}
+		allQuestions = append(allQuestions, choiceText)
 	})
 
 	// ExamTopics now embeds the community-voted answer in a hidden JSON
@@ -54,18 +64,43 @@ func getDataFromLink(link string) *models.QuestionData {
 		}
 	}
 
+	// Check if answer has images inside .voted-answers-tally
+	doc.Find(".voted-answers-tally img").Each(func(i int, s *goquery.Selection) {
+		if src, exists := s.Attr("src"); exists {
+			answer += fmt.Sprintf("\n![image](%s)", utils.AddToBaseUrl(src))
+		}
+	})
+
 	// Fallback to the legacy selector if the JSON tally is absent.
 	if answer == "" {
 		answerText := strings.TrimSpace(doc.Find(".correct-answer").Text())
 		if len(answerText) > 0 {
 			answer = string(strings.ReplaceAll(strings.ReplaceAll(answerText, " ", ""), "\n", "")[0])
 		}
+		// Also check for images in the legacy selector
+		doc.Find(".correct-answer img").Each(func(i int, s *goquery.Selection) {
+			if src, exists := s.Attr("src"); exists {
+				answer += fmt.Sprintf("\n![image](%s)", utils.AddToBaseUrl(src))
+			}
+		})
+	}
+
+	contentNode := doc.Find(".card-text")
+	contentText := utils.CleanText(contentNode.Text())
+	var contentImages []string
+	contentNode.Find("img").Each(func(i int, s *goquery.Selection) {
+		if src, exists := s.Attr("src"); exists {
+			contentImages = append(contentImages, fmt.Sprintf("![image](%s)", utils.AddToBaseUrl(src)))
+		}
+	})
+	if len(contentImages) > 0 {
+		contentText += "\n\n" + strings.Join(contentImages, "\n")
 	}
 
 	return &models.QuestionData{
 		Title:        utils.CleanText(doc.Find("h1").Text()),
 		Header:       strings.ReplaceAll(strings.TrimSpace(doc.Find(".question-discussion-header").Text()), "\t", ""),
-		Content:      utils.CleanText(doc.Find(".card-text").Text()),
+		Content:      contentText,
 		Questions:    allQuestions,
 		Answer:       answer,
 		Timestamp:    utils.CleanText(doc.Find(".discussion-meta-data > i").Text()),

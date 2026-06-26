@@ -1,0 +1,36 @@
+name: ExamTopics Cloud Scraper
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: 'Exam Provider (e.g., microsoft, amazon, google)'
+        required: true
+        default: 'microsoft'
+  schedule:
+    # Corre automáticamente el día 1 de cada mes a la medianoche (opcional)
+    - cron: '0 0 1 * *'
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Create output directory
+        run: mkdir -p output
+
+      - name: Run Scraper in Docker
+        # Construye la imagen y luego la ejecuta guardando los archivos en la carpeta output
+        run: |
+          docker build -t examtopics-dl:latest .
+          docker run --rm -v "${{ github.workspace }}/output:/app/output" examtopics-dl:latest -p ${{ github.event.inputs.provider || 'microsoft' }} -all-exams -o output/examtopics.md
+
+      - name: Upload Results as Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.provider || 'microsoft' }}-exam-questions
+          path: output/*.md
+          retention-days: 7
