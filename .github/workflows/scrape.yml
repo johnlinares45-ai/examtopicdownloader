@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       provider:
-        description: 'Exam Provider (e.g., microsoft, amazon, google)'
+        description: 'Exam Provider (e.g., microsoft, amazon, istqb, isqi)'
         required: true
-        default: 'microsoft'
+        default: 'istqb'
+      exam:
+        description: 'Exam String (optional, e.g. ctfl-v4-0). Leave empty for all exams.'
+        required: false
+        default: 'ctfl-v4-0'
   schedule:
     # Corre automáticamente el día 1 de cada mes a la medianoche (opcional)
     - cron: '0 0 1 * *'
@@ -26,11 +30,18 @@ jobs:
         # Construye la imagen y luego la ejecuta guardando los archivos en la carpeta output
         run: |
           docker build -t examtopics-dl:latest .
-          docker run --rm -v "${{ github.workspace }}/output:/app/output" examtopics-dl:latest -p ${{ github.event.inputs.provider || 'microsoft' }} -all-exams -o output/examtopics.md
+          
+          if [ -n "${{ github.event.inputs.exam }}" ]; then
+            echo "Descargando un examen específico: ${{ github.event.inputs.exam }}"
+            docker run --rm -v "${{ github.workspace }}/output:/app/output" examtopics-dl:latest -p ${{ github.event.inputs.provider || 'istqb' }} -s ${{ github.event.inputs.exam }} -o output/${{ github.event.inputs.provider }}_${{ github.event.inputs.exam }}.md
+          else
+            echo "Descargando todos los exámenes del proveedor: ${{ github.event.inputs.provider }}"
+            docker run --rm -v "${{ github.workspace }}/output:/app/output" examtopics-dl:latest -p ${{ github.event.inputs.provider || 'istqb' }} -all-exams -o output/examtopics.md
+          fi
 
       - name: Upload Results as Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.event.inputs.provider || 'microsoft' }}-exam-questions
+          name: ${{ github.event.inputs.provider || 'istqb' }}-exam-questions
           path: output/*.md
           retention-days: 7
